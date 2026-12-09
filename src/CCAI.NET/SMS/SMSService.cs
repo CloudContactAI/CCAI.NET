@@ -93,6 +93,15 @@ public interface ISMSService
         SMSOptions? options = null,
         string? senderPhone = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Send a single SMS (or MMS when <paramref name="pictureFileKey"/> is set) to an existing contact
+    /// </summary>
+    Task<SMSResponse> SendToContactAsync(
+        string contactId,
+        string message,
+        string? pictureFileKey = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -361,5 +370,52 @@ public class SMSService : ISMSService
     {
         var accounts = new[] { new Account { FirstName = firstName, LastName = lastName, Phone = phone } };
         return SendWithTemplateAsync(accounts, templateId, title, options, senderPhone, cancellationToken);
+    }
+
+    /// <summary>
+    /// Send a single SMS (or MMS when <paramref name="pictureFileKey"/> is set) to an existing contact.
+    /// </summary>
+    /// <param name="contactId">Contact ID (the contact's userClientId is also accepted by the API)</param>
+    /// <param name="message">Message content</param>
+    /// <param name="pictureFileKey">Optional file key of an uploaded picture, to send an MMS</param>
+    /// <param name="cancellationToken">Cancellation token</param>
+    /// <returns>API response</returns>
+    /// <exception cref="ArgumentException">If contactId or message is empty (no API call is made)</exception>
+    /// <exception cref="InvalidOperationException">If the API returns an error (404 contact not found, 400, 426)</exception>
+    public async Task<SMSResponse> SendToContactAsync(
+        string contactId,
+        string message,
+        string? pictureFileKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(contactId))
+        {
+            throw new ArgumentException("Contact ID is required", nameof(contactId));
+        }
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            throw new ArgumentException("Message is required", nameof(message));
+        }
+
+        var endpoint = $"/v2/messages/contact/{Uri.EscapeDataString(contactId)}/send";
+        var body = new SMSContactRequest
+        {
+            Message = message,
+            PictureFileKey = string.IsNullOrEmpty(pictureFileKey) ? null : pictureFileKey
+        };
+
+        try
+        {
+            return await _client.RequestAsync<SMSResponse>(HttpMethod.Post, endpoint, body, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Failed to send SMS to contact: {ex.Message}", ex);
+        }
     }
 }
