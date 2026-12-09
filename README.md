@@ -7,6 +7,7 @@ A C# client library for interacting with the [CloudContactAI](https://cloudconta
 - Send SMS messages to single or multiple recipients
 - Send MMS messages with images (automatic S3 upload)
 - Send Email campaigns to single or multiple recipients
+- Send a single SMS/MMS or email to an existing contact (`SendToContactAsync`, `GetSendersAsync`)
 - Brand registration and management for TCR verification
 - Campaign registration and management for TCR carrier vetting
 - Manage contact opt-out preferences (SetDoNotText)
@@ -120,6 +121,19 @@ var response = await ccai.SMS.SendSingleWithTemplateAsync(
 ```
 
 The message body is resolved server-side from the template. Variable substitution (e.g. `${FirstName}`) is applied automatically using the recipient's account data.
+
+### SMS/MMS to an existing contact
+
+```csharp
+// SMS to a contact (by contact ID; the contact's userClientId also works)
+var sent = await ccai.SMS.SendToContactAsync("contact-id-123", "Hello from the SDK!");
+Console.WriteLine($"Message sent with ID: {sent.Id}");
+
+// MMS to a contact (pictureFileKey from the MMS upload workflow)
+await ccai.SMS.SendToContactAsync("contact-id-123", "Check this out!", pictureFileKey: "clientId/campaign/photo.png");
+```
+
+An empty `contactId` or `message` throws `ArgumentException` without calling the API. API errors (404 contact not found, 400, 426) throw `InvalidOperationException` with the `HttpRequestException` as inner exception.
 
 ### MMS Usage
 
@@ -252,6 +266,28 @@ var campaignResponse = await ccai.Email.SendCampaignAsync(
 );
 
 Console.WriteLine($"Email campaign sent with ID: {campaignResponse.Id}");
+```
+
+### Email to an existing contact
+
+```csharp
+// senderEmail, senderName and replyEmail are optional (the account defaults are used when omitted)
+var sent = await ccai.Email.SendToContactAsync(
+    contactId: "contact-id-123",
+    subject: "Welcome",
+    message: "<p>Hello, thanks for joining!</p>",
+    senderEmail: "noreply@yourcompany.com",
+    senderName: "Your Company",
+    replyEmail: "support@yourcompany.com"
+);
+Console.WriteLine($"Email queued with message ID: {sent.MessageId} ({sent.Status})");
+
+// List the senders available for the account
+var senders = await ccai.Email.GetSendersAsync();
+foreach (var s in senders)
+{
+    Console.WriteLine($"{s.SenderName} <{s.SenderEmail}> default={s.IsDefault}");
+}
 ```
 
 ### Scheduled Email Campaign

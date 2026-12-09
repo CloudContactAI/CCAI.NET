@@ -61,6 +61,14 @@ public class BasicExample
             );
             Console.WriteLine("SMS campaign sent successfully!");
             Console.WriteLine($"ID: {campaignResponse.Id}");
+
+            // Method 2: Send a single SMS to an existing contact
+            var contactId = Environment.GetEnvironmentVariable("CCAI_TEST_CONTACT_ID");
+            if (!string.IsNullOrEmpty(contactId))
+            {
+                var sent = await ccai.SMS.SendToContactAsync(contactId, "Hello from the CCAI .NET SDK!");
+                Console.WriteLine($"SMS sent to contact, ID: {sent.Id}");
+            }
         }
         catch (Exception ex)
         {

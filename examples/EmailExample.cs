@@ -36,6 +36,9 @@ public class EmailExample
             
             // Example 3: Schedule an email campaign for future delivery
             await ScheduleEmailCampaign(client);
+            
+            // Example 4: Send a single email to an existing contact
+            await SendEmailToContact(client);
         }
         catch (Exception ex)
         {
@@ -73,6 +76,35 @@ public class EmailExample
         catch (Exception ex)
         {
             Console.WriteLine($"Failed to send email: {ex.Message}");
+        }
+    }
+    
+    /// <summary>
+    /// Example 4: Send a single email to an existing contact and list the available senders
+    /// </summary>
+    private static async Task SendEmailToContact(CCAIClient client)
+    {
+        Console.WriteLine("\nSending an email to an existing contact...");
+        
+        try
+        {
+            var senders = await client.Email.GetSendersAsync();
+            foreach (var sender in senders)
+            {
+                Console.WriteLine($"Sender: {sender.SenderName} <{sender.SenderEmail}> default={sender.IsDefault}");
+            }
+            
+            var response = await client.Email.SendToContactAsync(
+                contactId: Environment.GetEnvironmentVariable("CCAI_TEST_CONTACT_ID") ?? "YOUR_CONTACT_ID",
+                subject: "Hello from the CCAI .NET SDK",
+                message: "<p>This email was sent to a single contact.</p>"
+            );
+            
+            Console.WriteLine($"Email queued: MessageId={response.MessageId}, Status={response.Status}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to send email to contact: {ex.Message}");
         }
     }
     

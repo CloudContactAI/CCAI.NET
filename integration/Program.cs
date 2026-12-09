@@ -1,7 +1,7 @@
-// .NET SDK integration tests — 54 tests
+// .NET SDK integration tests — 58 tests
 // Covers: SMS (1-6), MMS (7-17), Email (18-22), Webhook (23-29), Contact (30-31),
 // Brands (32-36), Campaigns (37-42), ContactValidator (43-46), Negative cases (47-52),
-// SMS Templates (53-54)
+// SMS Templates (53-54), Contact sends (55-58)
 //
 // Test results use three states:
 //   PASS — the test ran and all assertions held
@@ -842,6 +842,40 @@ try
     {
         var resp = await client.SMS.SendSingleWithTemplateAsync(fn1, ln1, phone1, templateId, ".NET Single Template Test");
         AssertSmsResponse(resp);
+    });
+
+    // ── Contact sends (55-58) ─────────────────────────────────────────────────
+    Console.WriteLine("\n--- Contact sends ---");
+    var contactId = Environment.GetEnvironmentVariable("CCAI_TEST_CONTACT_ID") ?? "";
+
+    await Run("55 SMS.SendToContactAsync", async () =>
+    {
+        if (contactId.Length == 0) throw new SkipTestException("CCAI_TEST_CONTACT_ID not set");
+        var resp = await client.SMS.SendToContactAsync(contactId, "Hello contact from .NET SDK!");
+        AssertSmsResponse(resp);
+    });
+
+    await Run("56 SMS.SendToContactAsync (MMS)", async () =>
+    {
+        if (contactId.Length == 0) throw new SkipTestException("CCAI_TEST_CONTACT_ID not set");
+        if (signedUrlResp == null) throw new SkipTestException("dependency test 07 failed");
+        if (!uploadOk) throw new SkipTestException("dependency test 08 failed");
+        var resp = await client.SMS.SendToContactAsync(contactId, "MMS to contact from .NET SDK!", signedUrlResp.FileKey);
+        AssertSmsResponse(resp);
+    });
+
+    await Run("57 Email.GetSendersAsync", async () =>
+    {
+        var senders = await client.Email.GetSendersAsync();
+        if (senders.Count == 0) throw new Exception("no senders returned");
+        if (string.IsNullOrEmpty(senders[0].SenderEmail)) throw new Exception("sender has no SenderEmail");
+    });
+
+    await Run("58 Email.SendToContactAsync", async () =>
+    {
+        if (contactId.Length == 0) throw new SkipTestException("CCAI_TEST_CONTACT_ID not set");
+        var resp = await client.Email.SendToContactAsync(contactId, ".NET SDK contact email", "<p>Hello contact from .NET SDK!</p>");
+        if (resp.MessageId == 0) throw new Exception("response has no MessageId");
     });
 }
 finally

@@ -40,6 +40,24 @@ public interface IEmailService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Send a single email to an existing contact using the account's default campaign.
+    /// senderEmail, senderName and replyEmail are optional (the account defaults are used when omitted).
+    /// </summary>
+    Task<EmailContactResponse> SendToContactAsync(
+        string contactId,
+        string subject,
+        string message,
+        string? senderEmail = null,
+        string? senderName = null,
+        string? replyEmail = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// List the senders available for the account
+    /// </summary>
+    Task<IReadOnlyList<EmailSender>> GetSendersAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Send an email using a request object (synchronous version)
     /// </summary>
     EmailResponse Send(EmailRequest request);
@@ -366,5 +384,105 @@ public class EmailService : IEmailService
         return SendSingleAsync(firstName, lastName, email, subject, message, textContent, senderEmail, replyEmail, senderName, title, customAccountId, options)
             .GetAwaiter()
             .GetResult();
+    }
+
+    private Dictionary<string, string> ContactHeaders() => new()
+    {
+        { "AccountId", _client.GetClientId() },
+        { "ClientId", _client.GetClientId() }
+    };
+
+    /// <summary>
+    /// Send a single email to an existing contact using the account's default campaign.
+    /// The email is queued and delivered asynchronously.
+    /// </summary>
+    /// <param name="contactId">Contact ID</param>
+    /// <param name="subject">Email subject</param>
+    /// <param name="message">HTML message content</param>
+    /// <param name="senderEmail">Optional sender email (account default when omitted)</param>
+    /// <param name="senderName">Optional sender name (account default when omitted)</param>
+    /// <param name="replyEmail">Optional reply-to email (account default when omitted)</param>
+    /// <param name="cancellationToken">Cancellation token</param>
+    /// <returns>Send response with the message ID and status</returns>
+    /// <exception cref="ArgumentException">If contactId, subject or message is empty (no API call is made)</exception>
+    /// <exception cref="InvalidOperationException">If the API returns an error</exception>
+    public async Task<EmailContactResponse> SendToContactAsync(
+        string contactId,
+        string subject,
+        string message,
+        string? senderEmail = null,
+        string? senderName = null,
+        string? replyEmail = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(contactId))
+        {
+            throw new ArgumentException("Contact ID is required", nameof(contactId));
+        }
+
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            throw new ArgumentException("Subject is required", nameof(subject));
+        }
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            throw new ArgumentException("Message content is required", nameof(message));
+        }
+
+        var body = new EmailContactRequest
+        {
+            Subject = subject,
+            Message = message,
+            SenderEmail = string.IsNullOrEmpty(senderEmail) ? null : senderEmail,
+            SenderName = string.IsNullOrEmpty(senderName) ? null : senderName,
+            ReplyEmail = string.IsNullOrEmpty(replyEmail) ? null : replyEmail
+        };
+
+        try
+        {
+            return await _client.CustomRequestAsync<EmailContactResponse>(
+                HttpMethod.Post,
+                $"/contacts/{Uri.EscapeDataString(contactId)}/send",
+                body,
+                GetEmailBaseUrl(),
+                cancellationToken,
+                ContactHeaders());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Failed to send email to contact: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// List the senders available for the account
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token</param>
+    /// <returns>Senders list</returns>
+    public async Task<IReadOnlyList<EmailSender>> GetSendersAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _client.CustomRequestAsync<List<EmailSender>>(
+                HttpMethod.Get,
+                "/contacts/senders",
+                null,
+                GetEmailBaseUrl(),
+                cancellationToken,
+                ContactHeaders());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Failed to get senders: {ex.Message}", ex);
+        }
     }
 }
